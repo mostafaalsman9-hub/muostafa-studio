@@ -162,6 +162,27 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void stopNode() { startService(new Intent(MainActivity.this, RunService.Node.class).setAction("stop")); }
 
     private String rd(File f) { try { java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f)); String s = r.readLine(); r.close(); return s == null ? "" : s; } catch (IOException e) { return ""; } }
+    /** Reads text files back from the on-device project copy (edited in VS Code). Skips binaries, big files and tool folders. */
+    @JavascriptInterface public String pullProject(String id) {
+      try {
+        File dir = projDir(id); JSONObject files = new JSONObject(); int[] skipped = {0};
+        if (dir.isDirectory()) pull(dir, dir.getCanonicalPath(), files, skipped, 0);
+        JSONObject o = new JSONObject(); o.put("files", files); o.put("skipped", skipped[0]); return o.toString();
+      } catch (Exception e) { return "{\"error\":\"" + e + "\"}"; }
+    }
+    private void pull(File d, String root, JSONObject out, int[] sk, int depth) throws Exception {
+      File[] l = d.listFiles(); if (l == null || depth > 12) return;
+      for (File f : l) {
+        String n = f.getName();
+        if (f.isDirectory()) { if (n.equals("node_modules") || n.equals(".git") || n.equals(".cs") || n.equals(".vscode-server")) continue; pull(f, root, out, sk, depth + 1); continue; }
+        if (!f.isFile() || !f.getCanonicalPath().startsWith(root + File.separator)) continue;
+        if (f.length() > 1000000 || out.length() > 3000) { sk[0]++; continue; }
+        byte[] b = new byte[(int) f.length()]; java.io.FileInputStream in = new java.io.FileInputStream(f); int o = 0; while (o < b.length) { int r = in.read(b, o, b.length - o); if (r < 0) break; o += r; } in.close();
+        boolean bin = false; for (byte x : b) if (x == 0) { bin = true; break; }
+        if (bin) { sk[0]++; continue; }
+        out.put(f.getCanonicalPath().substring(root.length() + 1), new String(b, "UTF-8"));
+      }
+    }
     @JavascriptInterface public void linuxInstall() { startForegroundService(new Intent(MainActivity.this, RunService.LinuxSvc.class).setAction("install")); }
     @JavascriptInterface public void linuxStart(String id) {
       new File(getFilesDir(), "linux").mkdirs(); new File(getFilesDir(), "linux/code-server.log").delete();

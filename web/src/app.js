@@ -528,7 +528,16 @@ function storeTool() {
 /* ======================= v2: server, Node, terminal ======================= */
 const SR = {tab: "linux", entry: null, port: "8080", nport: "3000", poll: null, st: {}, termBuf: ""};
 const hasNative = () => !!(window.Android && Android.startNode);
-function srvSync() { const p = proj(); if (!p) return null; const r = Android.syncProject(p.id, JSON.stringify(p.files)); if (String(r).startsWith("ERR:")) { toast("فشل نسخ الملفات: " + r); return null; } return p.id; }
+function pullBack(quiet) {
+  const p = proj(); if (!p || !Android.pullProject) return 0;
+  let r; try { r = JSON.parse(Android.pullProject(p.id)); } catch (_) { return 0; }
+  if (!r.files) return 0; let n = 0;
+  for (const [k, v] of Object.entries(r.files)) { if (p.files[k] !== v && !(p.files[k] || "").startsWith("data:")) { p.files[k] = v; n++; S.states.delete(k); } }
+  if (n) { S.acache.clear(); persist(); if (S.set.active) { const a = S.set.active; S.set.active = null; openFile(a); } refreshAll(); }
+  if (!quiet) toast(n ? `اترجع ${n} ملف للمشروع` + (r.skipped ? ` (اتخطى ${r.skipped} ملف ثنائي/كبير)` : "") : "مفيش تغييرات جديدة");
+  return n;
+}
+function srvSync() { const p = proj(); if (!p) return null; pullBack(true); const r = Android.syncProject(p.id, JSON.stringify(p.files)); if (String(r).startsWith("ERR:")) { toast("فشل نسخ الملفات: " + r); return null; } return p.id; }
 function stat() { try { return JSON.parse(Android.status()); } catch (_) { return {}; } }
 function renderSrv() {
   clearInterval(SR.poll);
@@ -562,13 +571,15 @@ function srvLinux() {
       <button class="btn" id="lxs">${s.up ? "إيقاف" : "تشغيل VS Code على مشروعي"}</button>
       ${s.up ? `<button class="btn g" id="lxo" style="margin-top:8px">فتح المحرر</button>` : s.run ? `<div class="note">${esc(s.run)} · بيبدأ... أول تشغيل ممكن ياخد دقيقة. لو ما اشتغلش شوف السجل تحت.</div>` : ""}
       <button class="btn g" id="lxl" style="margin-top:8px">عرض السجل</button><pre class="term" id="lxlog" style="display:none;max-height:200px"></pre>
+      <button class="btn g" id="lxp" style="margin-top:8px">⬇ رجّع الملفات المتعدلة للمشروع</button>
       <button class="chip" id="lxr" style="margin-top:10px;color:#fb7185">مسح لينكس وإعادة التثبيت</button>`;
     }
-    h += `</div><p class="note">الإضافات اللي بتتثبت من جوه VS Code (من Open VSX) بتشتغل فعلاً لأنه VS Code حقيقي، بشرط تكون تدعم لينكس arm64. الملفات اللي بتعدلها هناك بتتحفظ في نسخة المشروع على الجهاز، مش بترجع لتبويب الكود تلقائياً.</p>`;
+    h += `</div><p class="note">الإضافات اللي بتتثبت من جوه VS Code (من Open VSX) بتشتغل فعلاً لأنه VS Code حقيقي، بشرط تكون تدعم لينكس arm64. المحرر شغال على 127.0.0.1 بس (محدش على الواي فاي يشوفه) وبباسورد عشوائي خاص بالتطبيق. الملفات اللي بتعدلها هناك بترجع للمشروع بزر "رجّع الملفات" (وبتترجع تلقائياً قبل ما تشغله تاني، والملفات النصية بس، والمحذوف مش بيتحذف من المشروع). بعدها التصدير ZIP من تبويب مشاريع.</p>`;
     $("#sr-body").innerHTML = h;
     const q = (i) => $(i);
     if (q("#lxi")) q("#lxi").onclick = () => { Android.linuxInstall(); setTimeout(draw, 800); };
-    if (q("#lxs")) q("#lxs").onclick = () => { if (s.up) { Android.linuxStop(); } else { const id = srvSync(); if (!id) return; Android.linuxStart(id); } setTimeout(draw, 1200); };
+    if (q("#lxs")) q("#lxs").onclick = () => { if (s.up) { Android.linuxStop(); } else { pullBack(true); const id = srvSync(); if (!id) return; Android.linuxStart(id); } setTimeout(draw, 1200); };
+    if (q("#lxp")) q("#lxp").onclick = () => pullBack(false);
     if (q("#lxo")) q("#lxo").onclick = () => Android.linuxOpen();
     if (q("#lxl")) q("#lxl").onclick = () => { const o = q("#lxlog"); o.style.display = "block"; o.textContent = Android.linuxLog() || "(فاضي)"; o.scrollTop = o.scrollHeight; };
     if (q("#lxr")) q("#lxr").onclick = () => { if (confirm("هيمسح كل بيانات لينكس وVS Code. متأكد؟")) { Android.linuxStop(); Android.linuxReset(); setTimeout(draw, 800); } };
@@ -586,7 +597,7 @@ function srvHost() {
       <div class="note" id="slog" dir="ltr" style="text-align:left;white-space:pre-wrap"></div></div>`;
     wireUrls($("#sr-body"));
     $("#sp").onchange = (e) => (SR.port = e.target.value.replace(/\D/g, "") || "8080");
-    $("#sgo").onclick = () => { SR.port = $("#sp").value.replace(/\D/g, "") || "8080"; if (+SR.port < 1024) return toast("استخدم منفذ 1024 أو أكبر"); if (on) Android.stopStatic(); else { const id = srvSync(); if (!id) return; Android.startStatic(id, SR.port); } setTimeout(draw, 1500); };
+    $("#sgo").onclick = () => { SR.port = $("#sp").value.replace(/\D/g, "") || "8080"; if (+SR.port < 1024 || +SR.port === 8081) return toast("استخدم منفذ 1024 أو أكبر (8081 محجوز لـ VS Code)"); if (on) Android.stopStatic(); else { const id = srvSync(); if (!id) return; Android.startStatic(id, SR.port); } setTimeout(draw, 1500); };
     $("#slog").textContent = Android.readLog("static").slice(-300);
   };
   draw();

@@ -24,3 +24,8 @@ Android code editor and project workspace. Everything runs on the phone (WebView
 - Store: each result is marked works (theme, snippets) or does not work here (language tooling).
 - "VS Code" sub-tab: in-app Linux (proot + Ubuntu base rootfs downloaded on first run) running code-server 4.146.0, opened in an in-app WebView at 127.0.0.1:8081. targetSdk is 28 so the app may exec files from its data dir. Not tested on a real phone.
 - proot, its loader and libtalloc are in android/prebuilt (see NOTICE.md).
+
+## v2.2
+- code-server binds 127.0.0.1 only and uses a random per-install password (stored in the app's private folder, logged in by the in-app WebView via POST). Separate from LAN hosting (port 8081 is reserved).
+- Downloads (Ubuntu base, code-server) are checked against pinned SHA-256 before extraction.
+- "رجّع الملفات" pulls text files edited in VS Code back into the project; it also runs before every sync so edits are not overwritten.
