@@ -1,0 +1,1 @@
+proot (GPL-2.0+), its loader and libtalloc (LGPL-3.0) come unchanged from github.com/CypherpunkArmory/UserLAnd-Assets-Support release v1.4.35 (arm64-v8a-assets.zip, MIT repo). Source: github.com/proot-me/proot, talloc.samba.org.

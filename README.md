@@ -18,3 +18,9 @@ Android code editor and project workspace. Everything runs on the phone (WebView
 - Terminal: Android `sh` in the project folder.
 - Limits: LAN only (no public address), phone sleep/battery killers can stop it, no npm, one Node process at a time.
 - Build needs `libnode.so` from nodejs-mobile v18.20.4 android zip (path `NODE_SO`, default `~/nm/bin/arm64-v8a/libnode.so`) and the NDK-built `out-native/arm64-v8a` libs (see `android/jni/nodebridge.cpp`). Both are not committed (size).
+
+## v2.1
+- Lag fixes: the editor no longer copies the whole file on every key, storage is written 2.5 s after typing stops, lint runs 1.2 s after and is skipped above 150 KB.
+- Store: each result is marked works (theme, snippets) or does not work here (language tooling).
+- "VS Code" sub-tab: in-app Linux (proot + Ubuntu base rootfs downloaded on first run) running code-server 4.146.0, opened in an in-app WebView at 127.0.0.1:8081. targetSdk is 28 so the app may exec files from its data dir. Not tested on a real phone.
+- proot, its loader and libtalloc are in android/prebuilt (see NOTICE.md).

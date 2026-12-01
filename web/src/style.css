@@ -166,3 +166,5 @@ body.full .screen{padding-bottom:0}
 .url{display:flex;align-items:center;gap:8px;padding:10px 12px;margin-top:8px;border-radius:13px;background:rgba(255,255,255,.05);direction:ltr;font:13px var(--mono)}
 .url span{flex:1;overflow:hidden;text-overflow:ellipsis}
 select.inp{appearance:none}
+
+.xk{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700}.xk.w{background:#34d39922;color:#34d399}.xk.n{background:#fb718522;color:#fb7185}

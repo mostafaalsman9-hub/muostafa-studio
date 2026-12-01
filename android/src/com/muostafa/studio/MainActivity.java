@@ -161,6 +161,31 @@ public class MainActivity extends Activity {
     }
     @JavascriptInterface public void stopNode() { startService(new Intent(MainActivity.this, RunService.Node.class).setAction("stop")); }
 
+    private String rd(File f) { try { java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f)); String s = r.readLine(); r.close(); return s == null ? "" : s; } catch (IOException e) { return ""; } }
+    @JavascriptInterface public void linuxInstall() { startForegroundService(new Intent(MainActivity.this, RunService.LinuxSvc.class).setAction("install")); }
+    @JavascriptInterface public void linuxStart(String id) {
+      new File(getFilesDir(), "linux").mkdirs(); new File(getFilesDir(), "linux/code-server.log").delete();
+      startForegroundService(new Intent(MainActivity.this, RunService.LinuxSvc.class).setAction("start").putExtra("dir", projDir(id).getAbsolutePath()));
+    }
+    @JavascriptInterface public void linuxStop() { startService(new Intent(MainActivity.this, RunService.LinuxSvc.class).setAction("stop")); new File(getFilesDir(), "linux/run.txt").delete(); }
+    @JavascriptInterface public void linuxOpen() { startActivity(new Intent(MainActivity.this, EditorActivity.class)); }
+    @JavascriptInterface public String linuxReset() { Linux.deleteTree(new File(getFilesDir(), "linux")); return "ok"; }
+    @JavascriptInterface public String linuxStatus() {
+      try {
+        File b = new File(getFilesDir(), "linux"); JSONObject o = new JSONObject();
+        o.put("state", rd(new File(b, "state.txt"))); o.put("run", rd(new File(b, "run.txt"))); o.put("ready", new File(b, ".ready").exists());
+        o.put("svc", procUp(":linux")); o.put("abi", Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "");
+        boolean up = false; try (java.net.Socket s = new java.net.Socket()) { s.connect(new java.net.InetSocketAddress("127.0.0.1", Linux.PORT), 200); up = true; } catch (Exception e) {}
+        o.put("up", up); o.put("freeMB", getFilesDir().getUsableSpace() >> 20);
+        ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE); ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo(); am.getMemoryInfo(mi);
+        o.put("ramMB", mi.totalMem >> 20); o.put("availMB", mi.availMem >> 20);
+        return o.toString();
+      } catch (Exception e) { return "{}"; }
+    }
+    @JavascriptInterface public String linuxLog() {
+      try { File f = new File(getFilesDir(), "linux/code-server.log"); if (!f.exists()) return ""; long n = f.length(); java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "r"); int k = (int) Math.min(n, 6000); byte[] bb = new byte[k]; r.seek(n - k); r.readFully(bb); r.close(); return new String(bb, "UTF-8"); } catch (Exception e) { return ""; }
+    }
+
     private boolean procUp(String suffix) {
       ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
       List<ActivityManager.RunningAppProcessInfo> l = am.getRunningAppProcesses();

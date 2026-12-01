@@ -9,6 +9,7 @@ import java.io.*;
 public class RunService extends Service {
   public static class Static extends RunService {}
   public static class Node extends RunService {}
+  public static class LinuxSvc extends RunService {}
 
   private PowerManager.WakeLock wl;
   private StaticServer server;
@@ -20,6 +21,7 @@ public class RunService extends Service {
     String act = in.getAction();
     boolean isNode = this instanceof Node;
     if ("stop".equals(act)) { shutdown(); return START_NOT_STICKY; }
+    if (this instanceof LinuxSvc) return linuxCmd(in, act);
     String dir = in.getStringExtra("dir"), port = in.getStringExtra("port"), entry = in.getStringExtra("entry");
     String title = isNode ? "Node.js يعمل" : "استضافة المشروع تعمل";
     String text = isNode ? (entry == null ? "" : entry) + " · المنفذ " + port : "المنفذ " + port;
@@ -40,6 +42,35 @@ public class RunService extends Service {
         append(log, "[الاستضافة بدأت على المنفذ " + port + "]\n");
       }
     } catch (Throwable t) { append(log, "[خطأ: " + t + "]\n"); }
+    return START_NOT_STICKY;
+  }
+
+  private java.lang.Process proc;
+  private boolean busy;
+  private int linuxCmd(Intent in, String act) {
+    startFg(3, "VS Code (لينكس) يعمل", "code-server على 127.0.0.1:" + Linux.PORT);
+    PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+    if (wl == null) { wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "studio:linux"); wl.acquire(); }
+    final Linux lx = new Linux(this);
+    if ("install".equals(act)) {
+      if (busy) return START_NOT_STICKY; busy = true;
+      new java.lang.Thread(new Runnable() { public void run() { lx.install(); busy = false; if (!lx.ready()) stopSelf(); } }).start();
+    } else if ("start".equals(act)) {
+      final String dir = in.getStringExtra("dir");
+      new java.lang.Thread(new Runnable() { public void run() {
+        try {
+          if (proc != null) proc.destroy();
+          ProcessBuilder pb = new ProcessBuilder(lx.prootCmd("/opt/start-code.sh", new File(dir)));
+          lx.env(pb.environment()); pb.redirectErrorStream(true);
+          pb.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(lx.base, "code-server.log")));
+          Linux.setState(new File(lx.base, "run.txt"), "starting");
+          proc = pb.start();
+          int code = proc.waitFor();
+          Linux.setState(new File(lx.base, "run.txt"), "exit " + code);
+        } catch (Throwable t) { Linux.setState(new File(lx.base, "run.txt"), "error " + t); }
+        stopForeground(true);
+      } }).start();
+    }
     return START_NOT_STICKY;
   }
 

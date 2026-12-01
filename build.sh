@@ -7,11 +7,11 @@ VER=${1:-1.0}
 rm -rf out && mkdir -p out/classes out/assets/web out/res
 (cd web && node build.mjs ../out/assets/web)
 $BT/aapt2 compile --dir android/res -o out/res.zip
-$BT/aapt2 link -o out/base.apk -I $AJ --manifest android/AndroidManifest.xml --version-name $VER --version-code ${2:-1} -R out/res.zip -A out/assets --min-sdk-version 26 --target-sdk-version 34
+$BT/aapt2 link -o out/base.apk -I $AJ --manifest android/AndroidManifest.xml --version-name $VER --version-code ${2:-1} -R out/res.zip -A out/assets --min-sdk-version 26 --target-sdk-version 28
 javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath $AJ -d out/classes $(find android/src -name '*.java')
 $BT/d8 --release --lib $AJ --output out $(find out/classes -name "*.class")
 mkdir -p out/lib/arm64-v8a
-cp out-native/arm64-v8a/libnodebridge.so out-native/arm64-v8a/libc++_shared.so out/lib/arm64-v8a/
+cp out-native/arm64-v8a/libnodebridge.so out-native/arm64-v8a/libc++_shared.so android/prebuilt/arm64-v8a/*.so out/lib/arm64-v8a/
 [ -f ${NODE_SO:-$HOME/nm/bin/arm64-v8a/libnode.so} ] && cp ${NODE_SO:-$HOME/nm/bin/arm64-v8a/libnode.so} out/lib/arm64-v8a/
 (cd out && zip -q -r base.apk classes.dex lib)
 $BT/zipalign -f 4 out/base.apk out/aligned.apk

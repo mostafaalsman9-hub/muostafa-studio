@@ -23,12 +23,17 @@ const S = {
   states: new Map(), diag: {}, screen: "home", pv: {page: null}, acache: new Map()
 };
 function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify({projects: S.projects, set: S.set})); localStorage.setItem(KEYX, JSON.stringify(S.exts)); }
+  flushDoc();
+  try { localStorage.setItem(KEY, JSON.stringify({projects: S.projects, set: S.set})); const ex = JSON.stringify(S.exts); if (ex !== persist.ex) { localStorage.setItem(KEYX, ex); persist.ex = ex; } }
   catch (e) { toast("المساحة امتلت، احذف مشاريع قديمة"); }
 }
 const proj = () => S.projects.find((p) => p.id === S.set.cur);
-const files = () => (proj() ? proj().files : {});
-let saveT; const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(persist, 500); };
+const files = () => { flushDoc(); return proj() ? proj().files : {}; };
+let saveT, flushT; const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(persist, 2500); };
+const flushSoon = () => { clearTimeout(flushT); flushT = setTimeout(flushDoc, 400); };
+addEventListener("pagehide", persist); document.addEventListener("visibilitychange", () => { if (document.hidden) persist(); });
+let dirtyDoc = null; // [path, state]: the text is only read on save, not on every keystroke
+function flushDoc() { if (!dirtyDoc) return; const [path, st] = dirtyDoc; dirtyDoc = null; const p = proj(); if (p && p.files[path] != null) { p.files[path] = st.doc.toString(); p.updated = Date.now(); S.pv.page = null; } }
 
 /* ---------- UI helpers ---------- */
 let toastT;
@@ -126,17 +131,18 @@ function snippetSource(path) {
 }
 function makeState(path, doc) {
   return EditorState.create({doc, extensions: [
-    lineNumbers(), highlightActiveLineGutter(), foldGutter(), history(), drawSelection(), dropCursor(), indentOnInput(), bracketMatching(), closeBrackets(), highlightActiveLine(), highlightSelectionMatches(),
+    lineNumbers(), highlightActiveLineGutter(), foldGutter(), history(), drawSelection(), dropCursor(), indentOnInput(), bracketMatching(), closeBrackets(), highlightActiveLine(),
     autocompletion(), indentUnit.of("  "), lintGutter(),
     keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab]),
     EditorView.contentAttributes.of({autocorrect: "off", autocapitalize: "off", spellcheck: "false", inputmode: "text", enterkeyhint: "enter"}),
     makeTheme(themeObj()), EditorView.theme({".cm-content,.cm-gutters": {fontSize: S.set.font + "px"}}),
     S.set.wrap ? EditorView.lineWrapping : [], snippetSource(path), langComp.of([]),
     linter(async (v) => {
-      const d = await analyze(path, v.state.doc.toString(), files()); S.diag[path] = d; updateBadges();
+      if (v.state.doc.length > 150000) return [];
+      const d = await analyze(path, v.state.doc.toString(), files()); const old = S.diag[path] || []; S.diag[path] = d; if (old.length !== d.length || (d[0] && old[0] && d[0].from !== old[0].from)) updateBadges();
       return d.map((x) => ({from: x.from, to: x.to, severity: x.severity, message: x.message, source: x.kind === "syntax" ? "فعلي" : x.kind === "approx" ? "تقريبي" : "قاعدة"}));
-    }, {delay: 600}),
-    EditorView.updateListener.of((u) => { if (u.docChanged && S.set.active) { const p = proj(); if (p) { p.files[S.set.active] = u.state.doc.toString(); p.updated = Date.now(); saveSoon(); S.pv.page = null; } } })
+    }, {delay: 1200}),
+    EditorView.updateListener.of((u) => { if (u.docChanged && S.set.active) { dirtyDoc = [S.set.active, u.state]; flushSoon(); saveSoon(); } })
   ]});
 }
 function ensureView() {
@@ -157,7 +163,7 @@ async function openFile(path, pos) {
   const isData = p.files[path].startsWith("data:") && !/^data:(text|application\/json)/.test(p.files[path]);
   view.setState(isData ? EditorState.create({doc: "(ملف ثنائي: " + Math.round(p.files[path].length * .75 / 1024) + " KB)", extensions: [EditorState.readOnly.of(true), makeTheme(themeObj())]}) : st);
   $("#t-proj").textContent = p.name; $("#t-file").textContent = path + " · " + langName(path);
-  renderTabs(); persist();
+  renderTabs(); saveSoon();
   if (isData) return;
   loadLang(path).then((sup) => { if (sup && S.set.active === path) view.dispatch({effects: langComp.reconfigure(sup)}); });
   if (pos != null) view.dispatch({selection: {anchor: Math.min(pos, view.state.doc.length)}, effects: EditorView.scrollIntoView(Math.min(pos, view.state.doc.length), {y: "center"})});
@@ -477,8 +483,11 @@ function storeExt() {
     try { ST.res = await openvsx(ST.q, ST.cat); } catch (e) { ST.res = null; $("#res").innerHTML = `<div class="empty">مفيش اتصال أو الموقع مش بيرد.<br><small>${esc(e.message)}</small></div>`; ST.busy = false; return; }
     ST.busy = false; drawRes();
   };
+  const kind = (x) => { const t = ((x.displayName || "") + " " + x.name + " " + (x.description || "")).toLowerCase();
+    if (ST.cat === "Themes" || /\b(theme|icon theme|color theme)\b/.test(t)) return ["w", "✔ ثيم: يشتغل"]; if (ST.cat === "Snippets" || /\bsnippets?\b/.test(t)) return ["w", "✔ Snippets: يشتغل"];
+    return ["n", "✖ أداة لغة: مش بتشتغل هنا"]; };
   const drawRes = () => {
-    $("#res").innerHTML = ST.res.length ? ST.res.map((x, i) => `<div class="rx"><img src="${esc((x.files || {}).icon || "")}" onerror="this.style.visibility='hidden'" alt=""><div class="rt"><b>${esc(x.displayName || x.name)}</b><small>${esc(x.namespace)} · v${esc(x.version)} · ⬇ ${(x.downloadCount || 0).toLocaleString("en")}</small><small>${esc((x.description || "").slice(0, 90))}</small></div><button class="chip ins" data-i="${i}">${inst.has((x.namespace + "." + x.name).toLowerCase()) ? "✔" : "تثبيت"}</button></div>`).join("") : '<div class="empty">مفيش نتائج</div>';
+    $("#res").innerHTML = ST.res.length ? ST.res.map((x, i) => `<div class="rx"><img src="${esc((x.files || {}).icon || "")}" onerror="this.style.visibility='hidden'" alt=""><div class="rt"><b>${esc(x.displayName || x.name)}</b><small>${esc(x.namespace)} · v${esc(x.version)} · ⬇ ${(x.downloadCount || 0).toLocaleString("en")}</small><small>${esc((x.description || "").slice(0, 90))}</small><span class="xk ${kind(x)[0]}">${kind(x)[1]}</span></div><button class="chip ins" data-i="${i}">${inst.has((x.namespace + "." + x.name).toLowerCase()) ? "✔" : "تثبيت"}</button></div>`).join("") : '<div class="empty">مفيش نتائج</div>';
     $("#res").querySelectorAll(".ins").forEach((b) => (b.onclick = async () => {
       const x = ST.res[b.dataset.i]; b.textContent = "…";
       try { const r = await fetch(x.files.download); if (!r.ok) throw new Error("HTTP " + r.status); await installBlob(await r.blob(), "x.vsix"); ST.tab = "ext"; renderStore(); } catch (e) { b.textContent = "تثبيت"; toast("فشل التنزيل: " + (e.message || e)); }
@@ -517,7 +526,7 @@ function storeTool() {
 
 
 /* ======================= v2: server, Node, terminal ======================= */
-const SR = {tab: "host", entry: null, port: "8080", nport: "3000", poll: null, st: {}, termBuf: ""};
+const SR = {tab: "linux", entry: null, port: "8080", nport: "3000", poll: null, st: {}, termBuf: ""};
 const hasNative = () => !!(window.Android && Android.startNode);
 function srvSync() { const p = proj(); if (!p) return null; const r = Android.syncProject(p.id, JSON.stringify(p.files)); if (String(r).startsWith("ERR:")) { toast("فشل نسخ الملفات: " + r); return null; } return p.id; }
 function stat() { try { return JSON.parse(Android.status()); } catch (_) { return {}; } }
@@ -525,17 +534,46 @@ function renderSrv() {
   clearInterval(SR.poll);
   const body = $("#srv-body");
   if (!proj()) { body.innerHTML = `<div class="empty">افتح مشروع الأول من تبويب مشاريع</div>`; return; }
-  const tabs = [["host", "استضافة"], ["node", "Node"], ["term", "ترمنال"], ["info", "حدود"]];
+  const tabs = [["linux", "VS Code"], ["host", "استضافة"], ["node", "Node"], ["term", "ترمنال"], ["info", "حدود"]];
   body.innerHTML = `<div class="seg2">${tabs.map(([k, n]) => `<button data-k="${k}" class="${SR.tab === k ? "on" : ""}">${n}</button>`).join("")}</div><div id="sr-body"></div>`;
   body.querySelectorAll(".seg2 button").forEach((b) => (b.onclick = () => { SR.tab = b.dataset.k; renderSrv(); }));
   if (!hasNative() && SR.tab !== "info") { $("#sr-body").innerHTML = `<div class="empty">السيرفر والترمنال بيشتغلوا جوه تطبيق الأندرويد بس، مش في المتصفح.</div>`; return; }
-  ({host: srvHost, node: srvNode, term: srvTerm, info: srvInfo})[SR.tab]();
+  ({linux: srvLinux, host: srvHost, node: srvNode, term: srvTerm, info: srvInfo})[SR.tab]();
 }
 const urls = (st, port) => (st.ips && st.ips.length ? st.ips : []).map((ip) => `http://${ip}:${port}/`);
 const urlRows = (list) => list.map((u) => `<div class="url"><span>${esc(u)}</span><button class="chip" data-open="${esc(u)}">فتح</button><button class="chip" data-copy="${esc(u)}">نسخ</button></div>`).join("");
 function wireUrls(root) {
   root.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => Android.openUrl(b.dataset.open)));
   root.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = () => { Android.copy(b.dataset.copy); toast("اتنسخ"); }));
+}
+
+function srvLinux() {
+  const lx = () => { try { return JSON.parse(Android.linuxStatus()); } catch (_) { return {}; } };
+  const draw = () => {
+    const s = lx(), arm = s.abi === "arm64-v8a", [kind, msg] = String(s.state || "").split("|"), working = kind === "work" && s.svc, failed = kind === "error";
+    let h = `<div class="card"><div class="row" style="padding:0"><b style="flex:1">VS Code حقيقي (code-server) جوه التطبيق</b><span class="badge ${s.up ? "on" : s.ready ? "off" : "bad"}">${s.up ? "شغال" : s.ready ? "واقف" : "مش متثبت"}</span></div>`;
+    if (!arm) h += `<p class="note">الجهاز مش arm64 (${esc(s.abi || "؟")}). ده مش هيشتغل.</p>`;
+    else if (!s.ready) {
+      h += `<p class="note">أول مرة: هينزّل نظام Ubuntu صغير (~30MB) وVS Code بإضافاته (~270MB) ويفكهم. محتاج <b>~1.5GB</b> فاضيين (فاضل ${s.freeMB || "؟"}MB) ووقت وواي فاي. ممكن تقفل الشاشة والإشعار بيفضل شغال.</p>
+      ${working ? `<div class="note" style="color:#22d3ee">${esc(msg || "")}</div>` : ""}${failed ? `<div class="note" style="color:#fb7185">فشل: ${esc(msg || "")}<br>اضغط تثبيت تاني، بيكمل من حيث وقف.</div>` : ""}
+      ${working ? "" : `<button class="btn" id="lxi">${failed ? "إعادة المحاولة" : "تثبيت (تنزيل ~300MB)"}</button>`}`;
+    } else {
+      h += `<p class="note">RAM الجهاز: ${s.ramMB || "؟"}MB (متاح دلوقتي ${s.availMB || "؟"}MB). VS Code بياخد غالباً 500MB+ ومحتاج جهاز فيه 6GB رام تقريباً.</p>
+      <button class="btn" id="lxs">${s.up ? "إيقاف" : "تشغيل VS Code على مشروعي"}</button>
+      ${s.up ? `<button class="btn g" id="lxo" style="margin-top:8px">فتح المحرر</button>` : s.run ? `<div class="note">${esc(s.run)} · بيبدأ... أول تشغيل ممكن ياخد دقيقة. لو ما اشتغلش شوف السجل تحت.</div>` : ""}
+      <button class="btn g" id="lxl" style="margin-top:8px">عرض السجل</button><pre class="term" id="lxlog" style="display:none;max-height:200px"></pre>
+      <button class="chip" id="lxr" style="margin-top:10px;color:#fb7185">مسح لينكس وإعادة التثبيت</button>`;
+    }
+    h += `</div><p class="note">الإضافات اللي بتتثبت من جوه VS Code (من Open VSX) بتشتغل فعلاً لأنه VS Code حقيقي، بشرط تكون تدعم لينكس arm64. الملفات اللي بتعدلها هناك بتتحفظ في نسخة المشروع على الجهاز، مش بترجع لتبويب الكود تلقائياً.</p>`;
+    $("#sr-body").innerHTML = h;
+    const q = (i) => $(i);
+    if (q("#lxi")) q("#lxi").onclick = () => { Android.linuxInstall(); setTimeout(draw, 800); };
+    if (q("#lxs")) q("#lxs").onclick = () => { if (s.up) { Android.linuxStop(); } else { const id = srvSync(); if (!id) return; Android.linuxStart(id); } setTimeout(draw, 1200); };
+    if (q("#lxo")) q("#lxo").onclick = () => Android.linuxOpen();
+    if (q("#lxl")) q("#lxl").onclick = () => { const o = q("#lxlog"); o.style.display = "block"; o.textContent = Android.linuxLog() || "(فاضي)"; o.scrollTop = o.scrollHeight; };
+    if (q("#lxr")) q("#lxr").onclick = () => { if (confirm("هيمسح كل بيانات لينكس وVS Code. متأكد؟")) { Android.linuxStop(); Android.linuxReset(); setTimeout(draw, 800); } };
+  };
+  draw(); clearInterval(SR.poll); SR.poll = setInterval(() => { if (S.screen !== "srv" || SR.tab !== "linux") return clearInterval(SR.poll); const l = $("#lxlog"); if (l && l.style.display === "block") return; draw(); }, 2500);
 }
 function srvHost() {
   const draw = () => {
