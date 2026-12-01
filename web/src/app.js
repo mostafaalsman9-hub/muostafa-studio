@@ -54,15 +54,16 @@ function actions(title, list) {
 }
 
 /* ---------- navigation ---------- */
-const ORDER = ["home", "code", "prev", "prob", "ext"];
+const ORDER = ["home", "code", "prev", "srv", "prob", "ext"];
 function show(name) {
   S.screen = name;
   document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === "s-" + name));
   document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.s === name));
-  $("#glow").style.right = ORDER.indexOf(name) * 20 + "%";
+  $("#glow").style.right = ORDER.indexOf(name) * 100 / 6 + "%";
   document.body.classList.remove("full");
   if (name === "home") renderHome();
   if (name === "prob") renderProblems(true);
+  if (name === "srv") renderSrv();
   if (name === "ext") renderStore();
   if (name === "prev" && !S.pv.page) runPreview();
   if (name === "code" && !proj()) { toast("افتح مشروع الأول"); show("home"); }
@@ -278,6 +279,7 @@ function runPreview(page) {
   page = page || (S.set.active && /\.html?$/i.test(S.set.active) ? S.set.active : htmls.find((n) => /^index\.html?$/i.test(n)) || htmls[0]);
   $("#c-list").innerHTML = ""; $("#c-count").textContent = "";
   if (!page) {
+    if (S.set.active && /\.(js|mjs)$/i.test(S.set.active) && window.Android && Android.startNode && /\brequire\(|process\.(env|argv|exit)|from\s+['"]node:/.test(f[S.set.active])) { SR.tab = "node"; SR.entry = S.set.active; show("srv"); toast("ده كود Node. اضغط تشغيل في التبويب"); return; }
     if (S.set.active && /\.(js|mjs)$/i.test(S.set.active)) { S.pv.page = S.set.active; $("#p-page").textContent = S.set.active + " (تشغيل JS)"; $("#pv").srcdoc = "<!doctype html><body style='font:14px system-ui;padding:16px;color:#555'>الناتج في الكونسول تحت ⬇️" + bridge() + "<script>\n" + f[S.set.active].replace(/<\/script/gi, "<\\/script") + "\n</" + "script>"; return; }
     S.pv.page = "-"; $("#p-page").textContent = "—"; $("#pv").srcdoc = "<body style='font:15px system-ui;padding:24px;text-align:center;color:#555;direction:rtl'>مفيش صفحة HTML ولا ملف JS للتشغيل.<br>اللغة دي للتحرير وكشف الأخطاء فقط حالياً.</body>"; return;
   }
@@ -511,4 +513,96 @@ function storeTool() {
   $("#t-cook").onclick = () => { if (!proj()) return toast("افتح مشروع الأول"); show("code"); cookSheet(); };
   $("#t-fmt").onclick = () => { if (!proj()) return toast("افتح مشروع الأول"); show("code"); formatCurrent(); };
   $("#t-new").onclick = () => { show("home"); newProjectSheet(); };
+}
+
+
+/* ======================= v2: server, Node, terminal ======================= */
+const SR = {tab: "host", entry: null, port: "8080", nport: "3000", poll: null, st: {}, termBuf: ""};
+const hasNative = () => !!(window.Android && Android.startNode);
+function srvSync() { const p = proj(); if (!p) return null; const r = Android.syncProject(p.id, JSON.stringify(p.files)); if (String(r).startsWith("ERR:")) { toast("فشل نسخ الملفات: " + r); return null; } return p.id; }
+function stat() { try { return JSON.parse(Android.status()); } catch (_) { return {}; } }
+function renderSrv() {
+  clearInterval(SR.poll);
+  const body = $("#srv-body");
+  if (!proj()) { body.innerHTML = `<div class="empty">افتح مشروع الأول من تبويب مشاريع</div>`; return; }
+  const tabs = [["host", "استضافة"], ["node", "Node"], ["term", "ترمنال"], ["info", "حدود"]];
+  body.innerHTML = `<div class="seg2">${tabs.map(([k, n]) => `<button data-k="${k}" class="${SR.tab === k ? "on" : ""}">${n}</button>`).join("")}</div><div id="sr-body"></div>`;
+  body.querySelectorAll(".seg2 button").forEach((b) => (b.onclick = () => { SR.tab = b.dataset.k; renderSrv(); }));
+  if (!hasNative() && SR.tab !== "info") { $("#sr-body").innerHTML = `<div class="empty">السيرفر والترمنال بيشتغلوا جوه تطبيق الأندرويد بس، مش في المتصفح.</div>`; return; }
+  ({host: srvHost, node: srvNode, term: srvTerm, info: srvInfo})[SR.tab]();
+}
+const urls = (st, port) => (st.ips && st.ips.length ? st.ips : []).map((ip) => `http://${ip}:${port}/`);
+const urlRows = (list) => list.map((u) => `<div class="url"><span>${esc(u)}</span><button class="chip" data-open="${esc(u)}">فتح</button><button class="chip" data-copy="${esc(u)}">نسخ</button></div>`).join("");
+function wireUrls(root) {
+  root.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => Android.openUrl(b.dataset.open)));
+  root.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = () => { Android.copy(b.dataset.copy); toast("اتنسخ"); }));
+}
+function srvHost() {
+  const draw = () => {
+    const st = stat(); SR.st = st; const on = !!st.static, l = urls(st, SR.port);
+    $("#sr-body").innerHTML = `<div class="card"><div class="row" style="padding:0"><b style="flex:1">استضافة ملفات المشروع</b><span class="badge ${on ? "on" : "off"}">${on ? "شغال" : "واقف"}</span></div>
+      <p class="note">بيقدّم ملفات المشروع (HTML/CSS/JS/صور) كموقع على شبكتك. تقدر تفتحه من أي جهاز على نفس الواي فاي.</p>
+      <div class="row"><span>المنفذ</span><input class="inp" id="sp" style="margin:0;width:110px" value="${esc(SR.port)}" inputmode="numeric"></div>
+      <button class="btn" id="sgo">${on ? "إيقاف الاستضافة" : "ابدأ الاستضافة"}</button>
+      ${on ? `<div class="sec" style="margin-top:14px">الروابط</div>${l.length ? urlRows(l) : '<p class="note">مفيش شبكة واي فاي ظاهرة. الرابط المحلي: http://localhost:' + esc(SR.port) + "/</p>"}<div class="url"><span>http://localhost:${esc(SR.port)}/</span><button class="chip" data-open="http://localhost:${esc(SR.port)}/">فتح</button></div>` : ""}
+      <div class="note" id="slog" dir="ltr" style="text-align:left;white-space:pre-wrap"></div></div>`;
+    wireUrls($("#sr-body"));
+    $("#sp").onchange = (e) => (SR.port = e.target.value.replace(/\D/g, "") || "8080");
+    $("#sgo").onclick = () => { SR.port = $("#sp").value.replace(/\D/g, "") || "8080"; if (+SR.port < 1024) return toast("استخدم منفذ 1024 أو أكبر"); if (on) Android.stopStatic(); else { const id = srvSync(); if (!id) return; Android.startStatic(id, SR.port); } setTimeout(draw, 1500); };
+    $("#slog").textContent = Android.readLog("static").slice(-300);
+  };
+  draw();
+}
+function entries() { const f = Object.keys(files()).filter((n) => /\.(js|mjs|cjs)$/.test(n)); const pref = ["server.js", "bot.js", "index.js", "app.js", "main.js"]; return f.sort((a, b) => (pref.indexOf(a) + 99) % 99 - (pref.indexOf(b) + 99) % 99 || a.localeCompare(b)); }
+function srvNode() {
+  const list = entries(); if (!SR.entry || !list.includes(SR.entry)) SR.entry = list[0] || null;
+  const build = () => {
+    const st = stat(), on = !!st.node, ok = st.nodeSupported !== false, l = urls(st, SR.nport);
+    $("#sr-body").innerHTML = `<div class="card"><div class="row" style="padding:0"><b style="flex:1">Node.js 18 على الجهاز</b><span class="badge ${on ? "on" : ok ? "off" : "bad"}">${on ? "شغال" : ok ? "واقف" : "غير مدعوم"}</span></div>
+      <p class="note">${ok ? "بيشغل ملفات JavaScript (سيرفر أو بوت) جوه الجهاز. المكتبات المدمجة بس (http, https, fs, crypto...). مفيش npm install." : "الجهاز ده (" + esc(st.abi || "?") + ") مش معمول له Node في النسخة دي (arm64 بس)."}</p>
+      ${list.length ? `<div class="row"><span>الملف</span><select class="inp" id="ne" style="margin:0;flex:1">${list.map((n) => `<option ${n === SR.entry ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
+      <div class="row"><span>PORT</span><input class="inp" id="np" style="margin:0;width:110px" value="${esc(SR.nport)}" inputmode="numeric"></div>
+      <button class="btn" id="ngo" ${ok ? "" : "disabled"}>${on ? "إيقاف" : "تشغيل"}</button>` : `<div class="empty">مفيش ملف .js في المشروع</div>`}
+      ${on && l.length ? `<div class="sec" style="margin-top:14px">لو الملف سيرفر</div>${urlRows(l)}` : ""}</div>
+      <div class="sec">المخرجات</div><div class="term" id="nlog" dir="ltr"></div>`;
+    wireUrls($("#sr-body"));
+    const sel = $("#ne"); if (sel) { sel.onchange = () => (SR.entry = sel.value); $("#np").onchange = (e) => (SR.nport = e.target.value.replace(/\D/g, "") || "3000"); }
+    const go = $("#ngo"); if (go) go.onclick = () => { SR.entry = $("#ne").value; SR.nport = $("#np").value.replace(/\D/g, "") || "3000"; if (on) { Android.stopNode(); setTimeout(build, 1500); } else { const id = srvSync(); if (!id) return; Android.startNode(id, SR.entry, SR.nport); setTimeout(build, 1500); } };
+    const lg = $("#nlog"); const upd = () => { const t = Android.readLog("node"); if (lg && lg.textContent !== t) { const bottom = lg.scrollTop + lg.clientHeight >= lg.scrollHeight - 30; lg.textContent = t; if (bottom) lg.scrollTop = lg.scrollHeight; } };
+    upd(); lg.scrollTop = lg.scrollHeight;
+    clearInterval(SR.poll); let last = on; SR.poll = setInterval(() => { if (S.screen !== "srv" || SR.tab !== "node") return clearInterval(SR.poll); upd(); const now = !!stat().node; if (now !== last) { last = now; build(); } }, 1200);
+  };
+  build();
+}
+function srvTerm() {
+  $("#sr-body").innerHTML = `<div class="card" style="padding:12px"><p class="note" style="margin:0 0 8px">ترمنال أندرويد (sh) جوه فولدر المشروع. أوامر بسيطة زي ls, cat, cp, mkdir, ping, echo. مفيش صلاحيات روت، ومفيش npm/git/python هنا.<br><b>node ملف.js</b> بيشغل ملف Node.</p></div>
+    <div class="term" id="tout" dir="ltr"></div>
+    <div class="tin"><input class="inp" id="tcmd" placeholder="ls -la" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="chip" id="trun">تنفيذ</button><button class="chip" id="tstop">⏹</button></div>`;
+  const out = $("#tout"); out.textContent = SR.termBuf;
+  window.__term = (s) => { SR.termBuf = (SR.termBuf + s).slice(-20000); const o = $("#tout"); if (o) { o.textContent = SR.termBuf; o.scrollTop = o.scrollHeight; } };
+  const run = () => {
+    const c = $("#tcmd").value.trim(); if (!c) return; $("#tcmd").value = "";
+    window.__term("$ " + c + "\n");
+    const id = srvSync(); if (!id) return;
+    const m = /^node\s+(\S+)/.exec(c);
+    if (m) { SR.entry = m[1]; Android.startNode(id, m[1], SR.nport); window.__term("[تم تشغيل " + m[1] + " . شوف المخرجات في تبويب Node]\n"); return; }
+    if (c === "clear") { SR.termBuf = ""; out.textContent = ""; return; }
+    Android.shell(id, c);
+  };
+  $("#trun").onclick = run; $("#tcmd").onkeydown = (e) => { if (e.key === "Enter") run(); }; $("#tstop").onclick = () => Android.killShell();
+  out.scrollTop = out.scrollHeight;
+}
+function srvInfo() {
+  const st = hasNative() ? stat() : {};
+  $("#sr-body").innerHTML = `<div class="card"><h3>إيه الحقيقي وإيه المحدود</h3><p class="note" style="margin-top:0">
+    ✅ <b>الاستضافة</b>: سيرفر ملفات حقيقي على الجهاز، بيتفتح من أي جهاز على نفس الواي فاي.<br>
+    ✅ <b>Node.js 18</b>: بيشتغل جوه الجهاز (سيرفر HTTP، بوت تيليجرام بالـ https، سكربتات). مكتبات Node المدمجة بس.<br>
+    ✅ <b>ترمنال</b>: أوامر sh بتاعة أندرويد في فولدر المشروع.<br><br>
+    ⚠️ <b>من برا الشبكة</b>: السيرفر مش بيتفتح من الإنترنت. الموبايل ورا شبكة الشركة ومفيش IP عام. للوصول من برا محتاج نفق خارجي (مش مجاني ومش مدمج هنا).<br>
+    ⚠️ <b>الموبايل بيعمل سليب</b>: السيرفر بيشتغل كخدمة أمامية بإشعار وبيمسك الجهاز صاحي، فبيستهلك بطارية. أندرويد ممكن يوقفه (توفير الطاقة، وبعض الشركات زي شاومي وسامسونج بتقتله). استثنِ التطبيق من تحسين البطارية.<br>
+    ⚠️ <b>Node</b>: بدون npm install. مفيش Express/ws/discord.js إلا لو نسخت كودهم يدوياً كملفات. تشغيل واحد في المرة. نسخة arm64 فقط.<br>
+    ⚠️ <b>بايثون</b>: بتشتغل في المتصفح الداخلي (Pyodide) كسكربتات، مش كسيرفر.<br>
+    ⚠️ <b>أندرويد 14+</b>: ممكن يطلب إذن الإشعارات، ونوع الخدمة الأمامية ليه حدود زمنية في أندرويد 15.</p>
+    ${hasNative() ? `<div class="kv"><span>المعمارية</span><b>${esc(st.abi || "?")}</b></div><div class="kv"><span>أندرويد API</span><b>${esc(st.sdk || "?")}</b></div><button class="btn g" id="bat">إعدادات تحسين البطارية</button>` : ""}</div>`;
+  const b = $("#bat"); if (b) b.onclick = () => Android.batterySettings();
 }

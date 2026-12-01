@@ -183,7 +183,96 @@ const a = [1, 2, 3
 }
 `};
 
+const nodeSrv = {
+"server.js": `// سيرفر Node.js بسيط: صفحة + API. بيشتغل على الموبايل نفسه.
+const http = require("http");
+const PORT = process.env.PORT || 3000;
+let hits = 0;
+
+const server = http.createServer((req, res) => {
+  hits++;
+  if (req.url === "/api/time") {
+    res.writeHead(200, {"content-type": "application/json; charset=utf-8"});
+    return res.end(JSON.stringify({time: new Date().toISOString(), hits}));
+  }
+  res.writeHead(200, {"content-type": "text/html; charset=utf-8"});
+  res.end("<meta name=viewport content='width=device-width'><body style='font-family:sans-serif;text-align:center;padding:40px'>" +
+    "<h1>🚀 السيرفر شغال</h1><p>عدد الزيارات: " + hits + "</p><p><a href='/api/time'>/api/time</a></p>");
+});
+
+server.listen(PORT, "0.0.0.0", () => console.log("السيرفر شغال على المنفذ " + PORT));
+`,
+"README.md": `# سيرفر Node
+افتح تبويب "سيرفر" ثم Node ثم تشغيل. الرابط بيظهر هناك (نفس شبكة الواي فاي).
+`};
+
+const tgBot = {
+"bot.js": `// بوت تيليجرام بدون مكتبات (https فقط).
+// حط التوكن في config.json (من @BotFather). التوكن بيفضل على جهازك.
+const https = require("https");
+const fs = require("fs");
+
+let token = "";
+try { token = JSON.parse(fs.readFileSync("config.json", "utf8")).token; } catch (e) {}
+if (!token || token.startsWith("PUT_")) {
+  console.log("حط التوكن في config.json الأول");
+  process.exit(1);
+}
+
+function api(method, params) {
+  return new Promise((resolve, reject) => {
+    const body = JSON.stringify(params || {});
+    const req = https.request({
+      hostname: "api.telegram.org", path: "/bot" + token + "/" + method, method: "POST",
+      headers: {"content-type": "application/json", "content-length": Buffer.byteLength(body)}
+    }, (res) => {
+      let d = "";
+      res.on("data", (c) => (d += c));
+      res.on("end", () => { try { resolve(JSON.parse(d)); } catch (e) { reject(e); } });
+    });
+    req.on("error", reject);
+    req.setTimeout(40000, () => req.destroy(new Error("timeout")));
+    req.end(body);
+  });
+}
+
+function reply(msg) {
+  const t = (msg.text || "").trim();
+  if (t === "/start") return "أهلاً! أنا بوت شغال من موبايل 📱";
+  if (t === "/time") return new Date().toLocaleString("ar-EG");
+  return "قلت: " + t;
+}
+
+async function loop() {
+  let offset = 0;
+  console.log("البوت شغال...");
+  for (;;) {
+    try {
+      const r = await api("getUpdates", {offset, timeout: 25});
+      if (!r.ok) { console.log("خطأ من تيليجرام:", r.description); await new Promise((x) => setTimeout(x, 5000)); continue; }
+      for (const u of r.result) {
+        offset = u.update_id + 1;
+        if (u.message && u.message.text) {
+          await api("sendMessage", {chat_id: u.message.chat.id, text: reply(u.message)});
+          console.log("رد على", u.message.chat.id);
+        }
+      }
+    } catch (e) {
+      console.log("خطأ شبكة:", e.message);
+      await new Promise((x) => setTimeout(x, 5000));
+    }
+  }
+}
+loop();
+`,
+"config.json": `{
+  "token": "PUT_YOUR_BOT_TOKEN_HERE"
+}
+`};
+
 export const TEMPLATES = [
+  {id: "nodesrv", icon: "🖥", name: "سيرفر Node.js", desc: "سيرفر وAPI يشتغل على الموبايل", files: nodeSrv, open: "server.js"},
+  {id: "tgbot", icon: "🤖", name: "بوت تيليجرام", desc: "Node بدون مكتبات، بتحط التوكن بتاعك", files: tgBot, open: "bot.js"},
   {id: "site", icon: "🌐", name: "موقع بسيط", desc: "HTML وCSS وJS مع معاينة", files: site, open: "index.html"},
   {id: "game", icon: "🎮", name: "لعبة Canvas", desc: "لعبة نقاط نيون بالمس", files: game, open: "game.js"},
   {id: "todo", icon: "✅", name: "تطبيق مهام", desc: "يحفظ في المتصفح", files: todo, open: "app.js"},

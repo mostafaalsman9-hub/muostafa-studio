@@ -120,7 +120,7 @@ body.full .screen{padding-bottom:0}
 .nav button svg{width:21px;height:21px}
 .nav button.on{color:#fff}.nav button.on svg{filter:drop-shadow(0 0 7px #8b5cf6)}
 .nav em{position:absolute;top:6px;left:50%;margin-left:6px;min-width:17px;height:17px;border-radius:9px;background:#fb7185;font-style:normal;font-size:10px;display:grid;place-items:center;color:#fff;font-weight:800}
-.glow{position:absolute;z-index:1;top:6px;bottom:6px;width:20%;border-radius:16px;background:linear-gradient(135deg,rgba(34,211,238,.22),rgba(139,92,246,.35),rgba(236,72,153,.22));box-shadow:0 0 22px rgba(139,92,246,.5);transition:right .35s cubic-bezier(.5,1.4,.5,1)}
+.glow{position:absolute;z-index:1;top:6px;bottom:6px;width:calc(100% / 6);border-radius:16px;background:linear-gradient(135deg,rgba(34,211,238,.22),rgba(139,92,246,.35),rgba(236,72,153,.22));box-shadow:0 0 22px rgba(139,92,246,.5);transition:right .35s cubic-bezier(.5,1.4,.5,1)}
 /* drawer */
 .drawer{position:fixed;top:0;bottom:0;right:0;width:84%;max-width:340px;z-index:40;transform:translateX(105%);transition:transform .3s cubic-bezier(.3,.9,.3,1);padding:calc(14px + env(safe-area-inset-top)) 12px 12px;display:flex;flex-direction:column;border-radius:26px 0 0 26px}
 .drawer.open{transform:none}
@@ -157,3 +157,12 @@ body.full .screen{padding-bottom:0}
 .rx img{width:42px;height:42px;border-radius:11px;flex:none;background:rgba(255,255,255,.08);object-fit:cover}
 .rt{flex:1;min-width:0}.rt b{display:block;font-size:14px}.rt small{display:block;color:var(--mut);font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .act div b{font-size:14px}
+
+.nav button{font-size:10px}
+.term{background:#05050c;border:1px solid var(--bd);border-radius:16px;padding:10px 12px;height:42vh;overflow:auto;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-all;direction:ltr;text-align:left;color:#cfe}
+.tin{display:flex;gap:8px;margin-top:10px}.tin .inp{margin:0;flex:1}
+.badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:800}
+.badge.on{background:rgba(52,211,153,.18);color:#6ee7b7}.badge.off{background:rgba(255,255,255,.08);color:var(--mut)}.badge.bad{background:rgba(251,113,133,.18);color:#fb7185}
+.url{display:flex;align-items:center;gap:8px;padding:10px 12px;margin-top:8px;border-radius:13px;background:rgba(255,255,255,.05);direction:ltr;font:13px var(--mono)}
+.url span{flex:1;overflow:hidden;text-overflow:ellipsis}
+select.inp{appearance:none}

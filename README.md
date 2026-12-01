@@ -11,3 +11,10 @@ Android code editor and project workspace. Everything runs on the phone (WebView
 
 ## Build
 `web/` is the app UI (npm install, then esbuild). `./build.sh VERSION` builds a signed APK (needs Android build-tools 34, platform 34, JDK 17, node).
+
+## v2.0
+- Static hosting of the open project on the local network (Java server in a foreground service, process `:static`).
+- Embedded Node.js 18 (nodejs-mobile, arm64 only) in its own process `:node`; run server or bot scripts. Built-in modules only, no npm.
+- Terminal: Android `sh` in the project folder.
+- Limits: LAN only (no public address), phone sleep/battery killers can stop it, no npm, one Node process at a time.
+- Build needs `libnode.so` from nodejs-mobile v18.20.4 android zip (path `NODE_SO`, default `~/nm/bin/arm64-v8a/libnode.so`) and the NDK-built `out-native/arm64-v8a` libs (see `android/jni/nodebridge.cpp`). Both are not committed (size).

@@ -14,6 +14,14 @@ import android.view.View;
 import android.view.Window;
 import android.webkit.*;
 import java.io.*;
+import java.net.*;
+import java.util.*;
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.os.PowerManager;
+import org.json.*;
 
 public class MainActivity extends Activity {
   private WebView web;
@@ -32,6 +40,7 @@ public class MainActivity extends Activity {
     web.setFocusableInTouchMode(true);
     setContentView(web);
     web.requestFocus();
+    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 9);
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
@@ -115,6 +124,97 @@ public class MainActivity extends Activity {
         }
         return "اتحفظ في التنزيلات: " + name;
       } catch (Exception e) { return "فشل الحفظ: " + e.getMessage(); }
+    }
+
+    private File projDir(String id) { return new File(getFilesDir(), "projects/" + id.replaceAll("[^A-Za-z0-9_-]", "_")); }
+
+    private void rm(File f) { if (f.isDirectory()) { File[] c = f.listFiles(); if (c != null) for (File x : c) rm(x); } f.delete(); }
+
+    @JavascriptInterface public String syncProject(String id, String json) {
+      try {
+        File dir = projDir(id); rm(dir); dir.mkdirs();
+        JSONObject o = new JSONObject(json); Iterator<String> it = o.keys();
+        String root = dir.getCanonicalPath();
+        while (it.hasNext()) {
+          String name = it.next(); String c = o.getString(name);
+          File f = new File(dir, name);
+          if (!f.getCanonicalPath().startsWith(root + File.separator)) continue;
+          f.getParentFile().mkdirs();
+          byte[] data;
+          if (c.startsWith("data:") && c.contains(";base64,")) data = Base64.decode(c.substring(c.indexOf(";base64,") + 8), Base64.DEFAULT);
+          else data = c.getBytes("UTF-8");
+          FileOutputStream out = new FileOutputStream(f); out.write(data); out.close();
+        }
+        return dir.getAbsolutePath();
+      } catch (Exception e) { return "ERR:" + e.getMessage(); }
+    }
+
+    @JavascriptInterface public void startStatic(String id, String port) {
+      Intent i = new Intent(MainActivity.this, RunService.Static.class).putExtra("dir", projDir(id).getAbsolutePath()).putExtra("port", port);
+      startForegroundService(i);
+    }
+    @JavascriptInterface public void stopStatic() { startService(new Intent(MainActivity.this, RunService.Static.class).setAction("stop")); }
+    @JavascriptInterface public void startNode(String id, String entry, String port) {
+      new File(getFilesDir(), "run/node.log").delete();
+      Intent i = new Intent(MainActivity.this, RunService.Node.class).putExtra("dir", projDir(id).getAbsolutePath()).putExtra("entry", entry).putExtra("port", port);
+      startForegroundService(i);
+    }
+    @JavascriptInterface public void stopNode() { startService(new Intent(MainActivity.this, RunService.Node.class).setAction("stop")); }
+
+    private boolean procUp(String suffix) {
+      ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+      List<ActivityManager.RunningAppProcessInfo> l = am.getRunningAppProcesses();
+      if (l != null) for (ActivityManager.RunningAppProcessInfo p : l) if (p.processName.endsWith(suffix)) return true;
+      return false;
+    }
+    @JavascriptInterface public String status() {
+      try {
+        JSONObject o = new JSONObject();
+        o.put("static", procUp(":static")); o.put("node", procUp(":node"));
+        String abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "";
+        o.put("abi", abi); o.put("nodeSupported", abi.equals("arm64-v8a"));
+        o.put("sdk", Build.VERSION.SDK_INT);
+        JSONArray ips = new JSONArray();
+        for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces()))
+          for (InetAddress a : Collections.list(ni.getInetAddresses()))
+            if (a instanceof Inet4Address && !a.isLoopbackAddress()) ips.put(a.getHostAddress());
+        o.put("ips", ips);
+        return o.toString();
+      } catch (Exception e) { return "{}"; }
+    }
+    @JavascriptInterface public String readLog(String which) {
+      try {
+        File f = new File(getFilesDir(), "run/" + (which.equals("node") ? "node" : "static") + ".log");
+        if (!f.exists()) return "";
+        long len = f.length(), max = 20000; RandomAccessFile r = new RandomAccessFile(f, "r");
+        r.seek(Math.max(0, len - max)); byte[] b = new byte[(int) Math.min(len, max)]; r.readFully(b); r.close();
+        return new String(b, "UTF-8");
+      } catch (Exception e) { return ""; }
+    }
+    @JavascriptInterface public void openUrl(String u) { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) {} }
+    @JavascriptInterface public void copy(String t) { ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("studio", t)); }
+    @JavascriptInterface public void batterySettings() { try { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception e) {} }
+
+    private volatile Process shellProc;
+    @JavascriptInterface public void killShell() { Process p = shellProc; if (p != null) p.destroy(); }
+    @JavascriptInterface public void shell(String id, final String cmd) {
+      final File dir = projDir(id); dir.mkdirs();
+      new Thread(new Runnable() { public void run() {
+        try {
+          ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", "-c", cmd).directory(dir).redirectErrorStream(true);
+          pb.environment().put("PATH", "/system/bin:/system/xbin"); pb.environment().put("HOME", dir.getAbsolutePath());
+          Process p = pb.start(); shellProc = p;
+          BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"));
+          char[] buf = new char[2048]; int n;
+          while ((n = r.read(buf)) > 0) term(new String(buf, 0, n));
+          int code = p.waitFor(); term("\n[exit " + code + "]\n");
+        } catch (Exception e) { term("\n[خطأ: " + e.getMessage() + "]\n"); }
+        shellProc = null;
+      }}).start();
+    }
+    private void term(final String s) {
+      final String js = "window.__term&&window.__term(" + JSONObject.quote(s) + ")";
+      runOnUiThread(new Runnable() { public void run() { web.evaluateJavascript(js, null); } });
     }
   }
 }

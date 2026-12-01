@@ -2,3 +2,4 @@ out/
 web/node_modules/
 web/dist/
 signing/
+out-native/
