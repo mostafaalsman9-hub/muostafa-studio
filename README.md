@@ -1,0 +1,13 @@
+# MUOSTAFA Studio
+
+Android code editor and project workspace. Everything runs on the phone (WebView + CodeMirror 6), no server.
+
+## Phase 1 (v1.0)
+- Projects (stored on device), file tree, tabs, import files / ZIP, export ZIP to Downloads
+- Editor: syntax highlighting for 100+ languages, autocomplete, bracket matching, folding, search, 5 themes
+- Problems panel: real syntax errors for JS, JSON, HTML (tag matching), CSS, and other languages with a Lezer parser; approximate bracket checks for the rest
+- Live preview for HTML/CSS/JS projects with console; run plain .js files
+- VS Code extensions: installs themes and snippets from .vsix / theme .json. Extension code is NOT executed.
+
+## Build
+`web/` is the app UI (npm install, then esbuild). `./build.sh VERSION` builds a signed APK (needs Android build-tools 34, platform 34, JDK 17, node).

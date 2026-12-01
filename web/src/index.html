@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#07070f">
+<title>MUOSTAFA Studio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bg"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i></div>
+<div id="app">
+
+  <section id="s-home" class="screen active">
+    <header class="hero">
+      <div class="logo"><svg viewBox="0 0 48 48" width="34" height="34"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset=".55" stop-color="#8b5cf6"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs><path d="M17 14 7 24l10 10M31 14l10 10-10 10M27 10 21 38" fill="none" stroke="url(#lg)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="hero-t"><h1>MUOSTAFA <b>Studio</b></h1><p>منصة برمجة في جيبك</p></div>
+    </header>
+    <div class="scroll" id="home-body"></div>
+  </section>
+
+  <section id="s-code" class="screen">
+    <div class="topbar glass">
+      <button class="ib" id="b-files" title="الملفات"><svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+      <div class="ptitle"><b id="t-proj">—</b><small id="t-file">—</small></div>
+      <button class="ib" id="b-undo" title="تراجع"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+      <button class="ib" id="b-redo" title="إعادة"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+      <button class="run" id="b-run"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>تشغيل</button>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div class="editor-wrap" dir="ltr"><div id="editor"></div></div>
+    <div class="keybar" id="keybar" dir="ltr"></div>
+  </section>
+
+  <section id="s-prev" class="screen">
+    <div class="topbar glass">
+      <div class="ptitle"><b>المعاينة</b><small id="p-page">index.html</small></div>
+      <div class="seg" id="devseg"><button data-w="100%" class="on">📱</button><button data-w="768px">⬜</button><button data-w="1100px">🖥</button></div>
+      <button class="ib" id="p-reload" title="تحديث"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button>
+      <button class="ib" id="p-full" title="ملء الشاشة"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <div class="frame-box"><div class="frame" id="frame"><iframe id="pv" sandbox="allow-scripts allow-modals allow-forms allow-popups"></iframe></div></div>
+    <div class="console" id="console"><div class="ch"><b>الكونسول</b><span id="c-count"></span><button id="c-clear">مسح</button></div><div class="cl" id="c-list" dir="ltr"></div></div>
+  </section>
+
+  <section id="s-prob" class="screen">
+    <header class="sh"><h2>المشاكل والتحليل</h2><button class="chip" id="pr-re">تحليل من جديد</button></header>
+    <div class="scroll" id="prob-body"></div>
+  </section>
+
+  <section id="s-ext" class="screen">
+    <header class="sh"><h2>الإضافات والمظهر</h2></header>
+    <div class="scroll" id="ext-body"></div>
+  </section>
+
+  <nav class="nav glass" id="nav">
+    <i class="glow" id="glow"></i>
+    <button data-s="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>مشاريع</span></button>
+    <button data-s="code"><svg viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><span>الكود</span></button>
+    <button data-s="prev"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span>معاينة</span></button>
+    <button data-s="prob"><svg viewBox="0 0 24 24"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/></svg><span>مشاكل</span><em id="n-prob" hidden>0</em></button>
+    <button data-s="ext"><svg viewBox="0 0 24 24"><path d="M10 3h4v3a2 2 0 1 0 4 0h3v5h-3a2 2 0 1 0 0 4h3v5h-5v-3a2 2 0 1 0-4 0v3H4v-5h3a2 2 0 1 0 0-4H4V6h6z"/></svg><span>إضافات</span></button>
+  </nav>
+
+  <aside id="drawer" class="drawer glass"><div class="dh"><b>الملفات</b><button class="ib" id="d-close">✕</button></div><div class="dact"><button class="chip" id="d-new">＋ ملف</button><button class="chip" id="d-imp">استيراد</button><button class="chip" id="d-zip">تصدير ZIP</button></div><div id="tree" class="tree"></div></aside>
+  <div id="scrim" class="scrim"></div>
+  <div id="sheet" class="sheet glass"></div>
+  <div id="toast" class="toast"></div>
+  <input type="file" id="file-in" multiple hidden>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
