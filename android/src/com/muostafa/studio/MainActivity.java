@@ -28,7 +28,10 @@ public class MainActivity extends Activity {
     w.setNavigationBarColor(Color.parseColor("#07070f"));
     web = new WebView(this);
     web.setBackgroundColor(Color.parseColor("#07070f"));
+    web.setFocusable(true);
+    web.setFocusableInTouchMode(true);
     setContentView(web);
+    web.requestFocus();
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
@@ -46,6 +49,7 @@ public class MainActivity extends Activity {
           return new WebResourceResponse(mime(p), "utf-8", in);
         } catch (IOException e) { return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0])); }
       }
+      @Override public void onPageFinished(WebView v, String url) { v.requestFocus(); }
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
         if (HOST.equals(r.getUrl().getHost())) return false;
         try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception e) {}

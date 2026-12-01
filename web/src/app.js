@@ -63,7 +63,7 @@ function show(name) {
   document.body.classList.remove("full");
   if (name === "home") renderHome();
   if (name === "prob") renderProblems(true);
-  if (name === "ext") renderExt();
+  if (name === "ext") renderStore();
   if (name === "prev" && !S.pv.page) runPreview();
   if (name === "code" && !proj()) { toast("افتح مشروع الأول"); show("home"); }
 }
@@ -128,6 +128,7 @@ function makeState(path, doc) {
     lineNumbers(), highlightActiveLineGutter(), foldGutter(), history(), drawSelection(), dropCursor(), indentOnInput(), bracketMatching(), closeBrackets(), highlightActiveLine(), highlightSelectionMatches(),
     autocompletion(), indentUnit.of("  "), lintGutter(),
     keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab]),
+    EditorView.contentAttributes.of({autocorrect: "off", autocapitalize: "off", spellcheck: "false", inputmode: "text", enterkeyhint: "enter"}),
     makeTheme(themeObj()), EditorView.theme({".cm-content,.cm-gutters": {fontSize: S.set.font + "px"}}),
     S.set.wrap ? EditorView.lineWrapping : [], snippetSource(path), langComp.of([]),
     linter(async (v) => {
@@ -140,6 +141,7 @@ function makeState(path, doc) {
 function ensureView() {
   if (view) return;
   view = new EditorView({parent: $("#editor"), state: EditorState.create({doc: ""})});
+  $(".editor-wrap").addEventListener("click", (e) => { if (!view.hasFocus && !e.target.closest(".cm-content")) view.focus(); });
   $("#editor").addEventListener("focusin", () => document.body.classList.add("kb"));
   $("#editor").addEventListener("focusout", () => setTimeout(() => { if (!document.activeElement || !$("#editor").contains(document.activeElement)) document.body.classList.remove("kb"); }, 80));
 }
@@ -271,6 +273,7 @@ function buildPage(page) {
 }
 const clog = (k, t) => { const l = $("#c-list"), d = document.createElement("div"); d.className = k === "error" ? "e" : k === "warn" ? "w" : k === "info" ? "i" : ""; d.textContent = t; l.appendChild(d); while (l.children.length > 200) l.firstChild.remove(); l.scrollTop = l.scrollHeight; $("#c-count").textContent = l.children.length + " سطر"; };
 function runPreview(page) {
+  if (S.set.active && /\.py$/i.test(S.set.active) && !page) { if (!S.set.py) { toast("فعّل بايثون من المتجر > لغات"); ST.tab = "lang"; return show("ext"); } return runPython(files()[S.set.active]); }
   const f = files(), htmls = Object.keys(f).filter((n) => /\.html?$/i.test(n));
   page = page || (S.set.active && /\.html?$/i.test(S.set.active) ? S.set.active : htmls.find((n) => /^index\.html?$/i.test(n)) || htmls[0]);
   $("#c-list").innerHTML = ""; $("#c-count").textContent = "";
@@ -286,7 +289,7 @@ window.addEventListener("message", (e) => {
   else if (d.t === "ls") { const p = proj(); if (p) { try { p.ls = JSON.parse(d.a); saveSoon(); } catch (_) {} } }
   else clog(d.t, d.a);
 });
-$("#b-run").onclick = () => { S.pv.page = null; show("prev"); runPreview(); };
+$("#b-run").onclick = () => { S.pv.page = null; if (S.set.active && /\.py$/i.test(S.set.active)) return runPreview(); show("prev"); runPreview(); };
 $("#p-reload").onclick = () => runPreview(S.pv.page && S.pv.page !== "-" && !/ \(/.test(S.pv.page) ? S.pv.page : undefined);
 $("#p-full").onclick = () => document.body.classList.toggle("full");
 $("#c-clear").onclick = () => { $("#c-list").innerHTML = ""; $("#c-count").textContent = ""; };
@@ -339,10 +342,10 @@ async function renderProblems(fresh) {
 $("#pr-re").onclick = () => { S.acache.clear(); renderProblems(true); };
 
 /* ---------- extensions & settings ---------- */
-function renderExt() {
+function renderLook() {
   const all = BUILTIN.map((t) => t).concat(S.exts.flatMap((e) => e.themes.map((t) => t.p)));
   const sw = (t) => `<i><s style="background:${t.bg};border:1px solid #fff2"></s><s style="background:${t.c.keyword}"></s><s style="background:${t.c.string}"></s><s style="background:${t.c.fn}"></s></i>`;
-  $("#ext-body").innerHTML = `
+  $("#st-body").innerHTML = `
     <div class="sec">الثيم</div><div class="themes">${all.map((t) => `<button class="th ${t.id === S.set.theme ? "on" : ""}" data-t="${esc(t.id)}">${sw(t)}${esc(t.name)}</button>`).join("")}</div>
     <div class="sec" style="margin-top:18px">المحرر</div>
     <div class="card"><div class="row"><span>حجم الخط</span><input type="range" min="11" max="22" value="${S.set.font}" id="x-font"><b id="x-fv">${S.set.font}</b></div>
@@ -352,21 +355,22 @@ function renderExt() {
     <p class="note">نزّل ملف <b>.vsix</b> من موقع open-vsx.org وارفعه هنا. بنقرأ منه <b>الثيمات</b> و<b>الـ Snippets</b> بس.</p>
     <div class="card" style="margin-top:12px">${S.exts.length ? S.exts.map((e) => `<div class="ext"><b>${esc(e.name)}</b> <span style="color:#8b8fb5">v${esc(e.version)}</span><small>${e.themes.length} ثيم · ${Object.values(e.snippets).reduce((a, b) => a + b.length, 0)} snippet${e.skipped.length ? " · غير مدعوم: " + esc(e.skipped.join("، ")) : ""}</small><button class="chip" data-del="${esc(e.id)}" style="margin-top:6px;color:#fb7185">حذف</button></div>`).join("") : `<div class="note" style="margin:0">مفيش إضافات متثبتة.</div>`}</div>
     <div class="card"><h3>إيه المدعوم وإيه لأ</h3><p class="note" style="margin-top:0">✅ ثيمات الألوان · ✅ Snippets · ✅ أكتر من 100 لغة بالتلوين<br>❌ تشغيل كود الإضافة نفسها (محتاج بيئة Node الخاصة بـ VS Code) · ❌ Language Servers · ❌ Debuggers · ❌ ملفات TextMate grammar الجديدة (بنستخدم محرك التلوين الداخلي)</p></div>`;
-  $("#ext-body").querySelectorAll(".th").forEach((b) => (b.onclick = () => { S.set.theme = b.dataset.t; persist(); applyTheme(); renderExt(); }));
+  $("#st-body").querySelectorAll(".th").forEach((b) => (b.onclick = () => { S.set.theme = b.dataset.t; persist(); applyTheme(); renderLook(); }));
   $("#x-font").oninput = (e) => { S.set.font = +e.target.value; $("#x-fv").textContent = S.set.font; };
   $("#x-font").onchange = () => { persist(); applyTheme(); };
-  $("#x-wrap").onclick = () => { S.set.wrap = !S.set.wrap; persist(); applyTheme(); renderExt(); };
+  $("#x-wrap").onclick = () => { S.set.wrap = !S.set.wrap; persist(); applyTheme(); renderLook(); };
   $("#x-add").onclick = () => pickFiles(installExt, false, ".vsix,.zip,.json");
-  $("#ext-body").querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { S.exts = S.exts.filter((e) => e.id !== b.dataset.del); if (!themeObj() || !BUILTIN.concat(S.exts.flatMap((e) => e.themes.map((t) => t.p))).some((t) => t.id === S.set.theme)) S.set.theme = "neon"; persist(); applyTheme(); renderExt(); }));
+  $("#st-body").querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { S.exts = S.exts.filter((e) => e.id !== b.dataset.del); if (!themeObj() || !BUILTIN.concat(S.exts.flatMap((e) => e.themes.map((t) => t.p))).some((t) => t.id === S.set.theme)) S.set.theme = "neon"; persist(); applyTheme(); renderLook(); }));
 }
-async function installExt(list) {
-  const f = list[0]; if (!f) return;
+async function installExt(list) { if (list[0]) return installBlob(list[0], list[0].name); }
+async function installBlob(f, fname) {
+  if (!f) return;
   try {
-    if (/\.json$/i.test(f.name)) {
+    if (/\.json$/i.test(fname)) {
       const j = parseJsonc(await f.text()); if (!j.colors && !j.tokenColors) throw new Error("مش ملف ثيم VS Code");
-      const label = j.name || f.name.replace(/\.json$/i, ""), p = fromVSCode(j, label);
+      const label = j.name || fname.replace(/\.json$/i, ""), p = fromVSCode(j, label);
       S.exts.push({id: "t" + uid(), name: label, version: "1", themes: [{label, p}], snippets: {}, skipped: []});
-      S.set.theme = p.id; persist(); applyTheme(); renderExt(); return toast(`ثيم "${label}" اتثبت (${p.mapped} لون)`);
+      S.set.theme = p.id; persist(); applyTheme(); renderStore(); return toast(`ثيم "${label}" اتثبت (${p.mapped} لون)`);
     }
     const zip = await JSZip.loadAsync(f), pk = zip.file("extension/package.json") || zip.file("package.json");
     if (!pk) throw new Error("مفيش package.json، الملف مش إضافة VS Code");
@@ -378,7 +382,7 @@ async function installExt(list) {
     if (!ext.themes.length && !Object.keys(ext.snippets).length) { actions("الإضافة دي مش مدعومة", [{i: "ℹ️", t: `"${ext.name}" ما فيهاش ثيمات ولا snippets. اللي فيها: ${ext.skipped.join("، ") || "غير معروف"}`, f() {}}]); return; }
     S.exts = S.exts.filter((e) => e.id !== ext.id).concat(ext);
     if (ext.themes[0]) S.set.theme = ext.themes[0].p.id;
-    persist(); applyTheme(); renderExt(); toast(`اتثبتت "${ext.name}": ${ext.themes.length} ثيم`);
+    persist(); applyTheme(); renderStore(); toast(`اتثبتت "${ext.name}": ${ext.themes.length} ثيم`);
   } catch (e) { toast("فشل التثبيت: " + (e.message || e)); }
 }
 
@@ -394,3 +398,117 @@ window.addEventListener("error", (e) => toast("خطأ: " + e.message));
 if (S.set.cur && !proj()) S.set.cur = null;
 renderHome();
 $("#glow").style.right = "0%";
+
+/* ======================= v1.1: Store, Python pack, formatter, cookbook ======================= */
+import {COOK, cookGroup} from "./cookbook.js";
+const CDN = {py: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/", prettier: "https://cdn.jsdelivr.net/npm/prettier@3.3.3/"};
+const dynImport = (u) => import(/* @vite-ignore */ u);
+let pyP = null;
+function getPy() {
+  if (!pyP) pyP = dynImport(CDN.py + "pyodide.mjs").then((m) => m.loadPyodide({indexURL: CDN.py})).catch((e) => { pyP = null; throw e; });
+  return pyP;
+}
+async function runPython(code) {
+  S.pv.page = S.set.active; show("prev"); $("#c-list").innerHTML = ""; $("#p-page").textContent = S.set.active + " (Python)";
+  $("#pv").srcdoc = "<body style='font:15px system-ui;padding:24px;text-align:center;color:#555;direction:rtl'>ناتج بايثون في الكونسول تحت ⬇️</body>";
+  clog("info", "جاري تحميل بايثون (أول مرة بياخد وقت وبيحتاج إنترنت)…");
+  try {
+    const py = await getPy();
+    py.setStdout({batched: (m) => clog("log", m)}); py.setStderr({batched: (m) => clog("error", m)});
+    clog("info", "▶ تشغيل " + S.set.active);
+    await py.runPythonAsync(code);
+    clog("info", "✔ خلص");
+  } catch (e) { clog("error", String(e.message || e).split("\n").slice(-6).join("\n")); }
+}
+const PRET = {js: ["babel", "babel"], mjs: ["babel", "babel"], jsx: ["babel", "babel"], ts: ["typescript", "typescript"], tsx: ["typescript", "typescript"], json: ["json", "babel"], html: ["html", "html"], htm: ["html", "html"], css: ["css", "postcss"], scss: ["scss", "postcss"], less: ["less", "postcss"], md: ["markdown", "markdown"], yml: ["yaml", "yaml"], yaml: ["yaml", "yaml"]};
+async function formatCurrent() {
+  const f = S.set.active; if (!f || !view) return toast("افتح ملف الأول");
+  const e = f.split(".").pop().toLowerCase(), m = PRET[e];
+  if (!m) return toast("التنسيق مش متاح للغة دي (JS, TS, HTML, CSS, JSON, MD, YAML)");
+  toast("جاري تحميل أداة التنسيق…");
+  try {
+    const [pr, pl] = await Promise.all([dynImport(CDN.prettier + "standalone.mjs"), dynImport(CDN.prettier + "plugins/" + m[1] + ".mjs")]);
+    const plugins = [pl.default || pl]; if (m[1] === "babel" || m[1] === "typescript") plugins.push((await dynImport(CDN.prettier + "plugins/estree.mjs")).default);
+    const out = await (pr.format || pr.default.format)(view.state.doc.toString(), {parser: m[0], plugins, tabWidth: 2, singleQuote: false});
+    view.dispatch({changes: {from: 0, to: view.state.doc.length, insert: out}}); toast("✨ اتنسق");
+  } catch (er) { toast("مش قادر ينسق: " + String(er.message || er).split("\n")[0].slice(0, 90)); }
+}
+function cookSheet() {
+  const g = S.set.active ? cookGroup(S.set.active) : null;
+  const groups = g ? [g] : Object.keys(COOK), names = {html: "HTML", css: "CSS", js: "JavaScript", py: "Python"};
+  openSheet(`<h3>📚 مكتبة جاهزة ${g ? "(" + names[g] + ")" : ""}</h3><p class="note" style="margin:0 0 10px">اضغط على أي واحد يتحط عند المؤشر في الملف.</p>` + groups.map((k) => (g ? "" : `<div class="sec">${names[k]}</div>`) + COOK[k].map((x, i) => `<button class="act" data-g="${k}" data-i="${i}"><span>＋</span>${esc(x.t)}</button>`).join("")).join(""));
+  $("#sheet").querySelectorAll(".act").forEach((b) => (b.onclick = () => { closeSheet(); insertCode(COOK[b.dataset.g][b.dataset.i].c); }));
+}
+function insertCode(c) {
+  if (!S.set.active || !view) return toast("افتح ملف الأول");
+  show("code"); const r = view.state.selection.main;
+  view.dispatch({changes: {from: r.from, to: r.to, insert: c}, selection: {anchor: r.from + c.length}, scrollIntoView: true});
+}
+// special keys at the start of the key row
+(() => {
+  const kb = $("#keybar"), mk = (t, f, cls) => { const b = document.createElement("button"); b.textContent = t; b.className = "sp " + (cls || ""); b.onpointerdown = (e) => e.preventDefault(); b.onclick = f; return b; };
+  kb.prepend(mk("✨ تنسيق", formatCurrent), mk("📚 جاهز", cookSheet), mk("⌨ كيبورد", () => view && view.focus()));
+})();
+
+const ST = {tab: "ext", q: "", cat: "Themes", res: null, busy: false};
+function renderStore() {
+  const tabs = [["ext", "إضافات"], ["lang", "لغات"], ["tool", "أدوات"], ["look", "مظهر"]];
+  $("#ext-body").innerHTML = `<div class="seg2">${tabs.map(([k, n]) => `<button data-k="${k}" class="${ST.tab === k ? "on" : ""}">${n}</button>`).join("")}</div><div id="st-body"></div>`;
+  $("#ext-body").querySelectorAll(".seg2 button").forEach((b) => (b.onclick = () => { ST.tab = b.dataset.k; renderStore(); }));
+  ({ext: storeExt, lang: storeLang, tool: storeTool, look: renderLook})[ST.tab]();
+}
+async function openvsx(q, cat) {
+  const u = `https://open-vsx.org/api/-/search?query=${encodeURIComponent(q)}${cat ? "&category=" + cat : ""}&size=20&sortBy=${q ? "relevance" : "downloadCount"}&sortOrder=desc`;
+  const r = await fetch(u); if (!r.ok) throw new Error("HTTP " + r.status); return (await r.json()).extensions || [];
+}
+function storeExt() {
+  const inst = new Set(S.exts.map((e) => e.id.toLowerCase()));
+  $("#st-body").innerHTML = `
+    <div class="card"><div class="row" style="padding:0"><input class="inp" id="q" style="margin:0;flex:1" placeholder="ابحث في Open VSX (مثال: dracula)" value="${esc(ST.q)}"><button class="chip" id="qgo">بحث</button></div>
+    <div class="chips" style="margin-top:10px">${[["Themes", "ثيمات"], ["Snippets", "Snippets"], ["", "الكل"]].map(([k, n]) => `<button class="chip ${ST.cat === k ? "on" : ""}" data-c="${k}">${n}</button>`).join("")}</div>
+    <p class="note">الإضافات بتتنزل من open-vsx.org (محتاج إنترنت). المطبّق عندنا: الثيمات والـ snippets بس. أي كود تاني جوه الإضافة بيتتجاهل.</p></div>
+    <div id="res">${ST.busy ? '<div class="empty">جاري التحميل…</div>' : ""}</div>
+    ${S.exts.length ? `<div class="sec" style="margin-top:16px">المتثبت</div><div class="card">${S.exts.map((e) => `<div class="ext"><b>${esc(e.name)}</b> <span style="color:#8b8fb5">v${esc(e.version)}</span><small>${e.themes.length} ثيم · ${Object.values(e.snippets).reduce((a, b) => a + b.length, 0)} snippet${e.skipped.length ? " · متجاهل: " + esc(e.skipped.join("، ")) : ""}</small><button class="chip" data-del="${esc(e.id)}" style="margin-top:6px;color:#fb7185">حذف</button></div>`).join("")}</div>` : ""}
+    <button class="btn g" id="x-file" style="margin-top:12px">تثبيت من ملف (.vsix أو ثيم .json)</button>`;
+  const go = async () => {
+    ST.q = $("#q").value.trim(); ST.busy = true; $("#res").innerHTML = '<div class="empty">جاري البحث…</div>';
+    try { ST.res = await openvsx(ST.q, ST.cat); } catch (e) { ST.res = null; $("#res").innerHTML = `<div class="empty">مفيش اتصال أو الموقع مش بيرد.<br><small>${esc(e.message)}</small></div>`; ST.busy = false; return; }
+    ST.busy = false; drawRes();
+  };
+  const drawRes = () => {
+    $("#res").innerHTML = ST.res.length ? ST.res.map((x, i) => `<div class="rx"><img src="${esc((x.files || {}).icon || "")}" onerror="this.style.visibility='hidden'" alt=""><div class="rt"><b>${esc(x.displayName || x.name)}</b><small>${esc(x.namespace)} · v${esc(x.version)} · ⬇ ${(x.downloadCount || 0).toLocaleString("en")}</small><small>${esc((x.description || "").slice(0, 90))}</small></div><button class="chip ins" data-i="${i}">${inst.has((x.namespace + "." + x.name).toLowerCase()) ? "✔" : "تثبيت"}</button></div>`).join("") : '<div class="empty">مفيش نتائج</div>';
+    $("#res").querySelectorAll(".ins").forEach((b) => (b.onclick = async () => {
+      const x = ST.res[b.dataset.i]; b.textContent = "…";
+      try { const r = await fetch(x.files.download); if (!r.ok) throw new Error("HTTP " + r.status); await installBlob(await r.blob(), "x.vsix"); ST.tab = "ext"; renderStore(); } catch (e) { b.textContent = "تثبيت"; toast("فشل التنزيل: " + (e.message || e)); }
+    }));
+  };
+  $("#qgo").onclick = go; $("#q").onkeydown = (e) => { if (e.key === "Enter") go(); };
+  $("#st-body").querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { ST.cat = b.dataset.c; ST.q = $("#q").value.trim(); go(); renderCatChips(); }));
+  const renderCatChips = () => $("#st-body").querySelectorAll("[data-c]").forEach((b) => b.classList.toggle("on", b.dataset.c === ST.cat));
+  $("#st-body").querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { S.exts = S.exts.filter((e) => e.id !== b.dataset.del); if (!BUILTIN.concat(S.exts.flatMap((e) => e.themes.map((t) => t.p))).some((t) => t.id === S.set.theme)) S.set.theme = "neon"; persist(); applyTheme(); renderStore(); }));
+  $("#x-file").onclick = () => pickFiles(installExt, false, ".vsix,.zip,.json");
+  if (ST.res) drawRes(); else go();
+}
+function storeLang() {
+  const n = (typeof Object !== "undefined") ? 100 : 0;
+  $("#st-body").innerHTML = `
+    <div class="card"><h3>تلوين وتحرير</h3><p class="note" style="margin-top:0">✔ جاهز جوه التطبيق: أكتر من ${n} لغة (JavaScript, TypeScript, Python, Java, C/C++, C#, PHP, Rust, Go, Kotlin, Swift, SQL, HTML, CSS, Markdown, YAML وغيرها). مفيش حاجة تنزلها للتلوين.</p></div>
+    <div class="sec">تشغيل الكود</div>
+    <div class="card"><div class="row" style="padding:0"><div style="flex:1"><b>HTML / CSS / JavaScript</b><div class="note" style="margin:2px 0 0">✔ جاهز، بيشتغل بدون نت</div></div><span class="tag">مدمج</span></div></div>
+    <div class="card"><div class="row" style="padding:0"><div style="flex:1"><b>🐍 Python</b><div class="note" style="margin:2px 0 0">بيتنزل من الإنترنت (حوالي 10 ميجا) وبيشتغل جوه الجهاز. أول تشغيل بطيء. لو الكود فيه حلقة لا نهائية التطبيق هيهنج. مفيش input().</div></div><button class="chip" id="py-btn">${S.set.py ? "اختبار" : "تفعيل"}</button></div><div id="py-msg" class="note"></div></div>
+    <div class="card"><div class="row" style="padding:0"><div style="flex:1"><b>Java · C++ · Rust · Go · غيرها</b><div class="note" style="margin:2px 0 0">تحرير وتلوين وكشف أخطاء بس. التشغيل محتاج مترجم مش ممكن جوه الموبايل حالياً.</div></div><span class="tag h">مش متاح</span></div></div>`;
+  $("#py-btn").onclick = async () => {
+    const m = $("#py-msg"); m.textContent = "جاري التنزيل…";
+    try { const py = await getPy(); const v = await py.runPythonAsync("import sys; sys.version.split()[0]"); S.set.py = true; persist(); m.textContent = "✔ بايثون " + v + " شغال. افتح ملف .py واضغط تشغيل."; $("#py-btn").textContent = "اختبار"; }
+    catch (e) { m.textContent = "فشل: محتاج إنترنت. " + String(e.message || e).slice(0, 80); }
+  };
+}
+function storeTool() {
+  $("#st-body").innerHTML = `
+    <button class="act" id="t-cook"><span>📚</span><div style="flex:1;text-align:right"><b>مكتبة جاهزة</b><div class="note" style="margin:2px 0 0">أكواد جاهزة (زر، نموذج، حلقة، fetch...) بتتحط بضغطة. كمان في صف الأزرار تحت المحرر.</div></div></button>
+    <button class="act" id="t-fmt"><span>✨</span><div style="flex:1;text-align:right"><b>تنسيق الكود (Prettier)</b><div class="note" style="margin:2px 0 0">بينظف الملف الحالي: JS, TS, HTML, CSS, JSON, Markdown, YAML. بيتنزل من النت أول مرة.</div></div></button>
+    <button class="act" id="t-new"><span>🧪</span><div style="flex:1;text-align:right"><b>مشروع تعليمي</b><div class="note" style="margin:2px 0 0">ابدأ من مشروع جاهز وعدّل عليه (موقع، لعبة، مهام).</div></div></button>`;
+  $("#t-cook").onclick = () => { if (!proj()) return toast("افتح مشروع الأول"); show("code"); cookSheet(); };
+  $("#t-fmt").onclick = () => { if (!proj()) return toast("افتح مشروع الأول"); show("code"); formatCurrent(); };
+  $("#t-new").onclick = () => { show("home"); newProjectSheet(); };
+}

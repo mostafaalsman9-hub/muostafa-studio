@@ -7,7 +7,7 @@ VER=${1:-1.0}
 rm -rf out && mkdir -p out/classes out/assets/web out/res
 (cd web && node build.mjs ../out/assets/web)
 $BT/aapt2 compile --dir android/res -o out/res.zip
-$BT/aapt2 link -o out/base.apk -I $AJ --manifest android/AndroidManifest.xml --version-name $VER -R out/res.zip -A out/assets --min-sdk-version 26 --target-sdk-version 34
+$BT/aapt2 link -o out/base.apk -I $AJ --manifest android/AndroidManifest.xml --version-name $VER --version-code ${2:-1} -R out/res.zip -A out/assets --min-sdk-version 26 --target-sdk-version 34
 javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath $AJ -d out/classes $(find android/src -name '*.java')
 $BT/d8 --release --lib $AJ --output out out/classes/com/muostafa/studio/*.class
 (cd out && zip -q -r base.apk classes.dex && true)

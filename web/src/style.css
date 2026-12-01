@@ -149,3 +149,11 @@ body.full .screen{padding-bottom:0}
 .cm-tooltip{border-radius:12px!important;background:#16162e!important;border:1px solid var(--bd)!important}
 .cm-tooltip-autocomplete ul li[aria-selected]{background:rgba(139,92,246,.45)!important}
 .nav em[hidden]{display:none}
+.seg2{display:flex;gap:6px;background:rgba(255,255,255,.05);padding:4px;border-radius:16px;margin:6px 0 14px;border:1px solid var(--bd)}
+.seg2 button{flex:1;padding:9px 4px;border-radius:12px;font-size:13px;color:var(--mut)}
+.seg2 .on{background:var(--grad);color:#fff;font-weight:800;box-shadow:0 4px 16px rgba(139,92,246,.45)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip.on{background:rgba(139,92,246,.3);border-color:var(--p2);color:#fff}
+.rx{display:flex;align-items:center;gap:11px;padding:11px;margin-bottom:9px;border-radius:16px;background:var(--card);border:1px solid var(--bd)}
+.rx img{width:42px;height:42px;border-radius:11px;flex:none;background:rgba(255,255,255,.08);object-fit:cover}
+.rt{flex:1;min-width:0}.rt b{display:block;font-size:14px}.rt small{display:block;color:var(--mut);font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.act div b{font-size:14px}
